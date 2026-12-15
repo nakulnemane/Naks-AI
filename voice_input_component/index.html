@@ -1,0 +1,271 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: 5px;
+    font-family: Arial, sans-serif;
+    background: transparent;
+}
+
+.input-container {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 12px 9px 18px;
+    min-height: 58px;
+    border: 1px solid var(--border);
+    border-radius: 30px;
+    background: var(--surface);
+}
+
+input {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: var(--text);
+    font-size: 15px;
+}
+
+input::placeholder {
+    color: var(--muted);
+}
+
+button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    cursor: pointer;
+}
+
+.mic {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--text);
+    font-size: 20px;
+}
+
+.mic:hover {
+    background: var(--hover);
+}
+
+.mic.recording {
+    background: #e53935;
+    color: white;
+}
+
+.send {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: var(--button);
+    color: white;
+    font-size: 23px;
+}
+
+.status {
+    min-height: 17px;
+    padding: 3px 15px;
+    font-size: 11px;
+    color: var(--muted);
+}
+</style>
+</head>
+
+<body>
+
+<div class="input-container">
+    <input
+        id="message"
+        type="text"
+        placeholder="Message your AI..."
+        autocomplete="off"
+    >
+
+    <button class="mic" id="mic" title="Speak" type="button">
+        🎤
+    </button>
+
+    <button class="send" id="send" title="Send" type="button">
+        ↑
+    </button>
+</div>
+
+<div class="status" id="status"></div>
+
+<script>
+const input = document.getElementById("message");
+const mic = document.getElementById("mic");
+const send = document.getElementById("send");
+const status = document.getElementById("status");
+
+let recognition = null;
+let listening = false;
+let ready = false;
+
+function sendMessage(text) {
+    text = text.trim();
+
+    if (!text || !ready) return;
+
+    const message = {
+        text: text,
+        id: Date.now().toString() +
+            Math.random().toString(16).slice(2)
+    };
+
+    window.parent.postMessage({
+        isStreamlitMessage: true,
+        type: "streamlit:setComponentValue",
+        value: message
+    }, "*");
+
+    input.value = "";
+    status.textContent = "";
+}
+
+send.addEventListener("click", () => {
+    sendMessage(input.value);
+});
+
+input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+        event.preventDefault();
+        sendMessage(input.value);
+    }
+});
+
+const SpeechRecognition =
+    window.SpeechRecognition ||
+    window.webkitSpeechRecognition;
+
+if (SpeechRecognition) {
+    recognition = new SpeechRecognition();
+    recognition.lang = "en-IN";
+    recognition.continuous = false;
+    recognition.interimResults = false;
+
+    recognition.onstart = () => {
+        listening = true;
+        mic.classList.add("recording");
+        mic.textContent = "⏹";
+        status.textContent = "Listening...";
+    };
+
+    recognition.onresult = (event) => {
+        input.value = event.results[0][0].transcript;
+        status.textContent = "Voice recognized";
+        input.focus();
+    };
+
+    recognition.onerror = (event) => {
+        status.textContent = "Microphone error: " + event.error;
+    };
+
+    recognition.onend = () => {
+        listening = false;
+        mic.classList.remove("recording");
+        mic.textContent = "🎤";
+    };
+
+    mic.addEventListener("click", () => {
+        if (listening) {
+            recognition.stop();
+        } else {
+            try {
+                recognition.start();
+            } catch (error) {
+                status.textContent = "Please try again.";
+            }
+        }
+    });
+
+} else {
+    mic.disabled = true;
+    status.textContent = "Voice recognition is not supported.";
+}
+
+
+// Receive theme and other settings from Streamlit
+window.addEventListener("message", (event) => {
+    const data = event.data;
+
+    if (data && data.type === "streamlit:render") {
+        ready = true;
+
+        const args = data.args || {};
+
+        if (args.placeholder) {
+            input.placeholder = args.placeholder;
+        }
+
+        if (args.theme === "Dark") {
+            document.documentElement.style.setProperty(
+                "--surface", "#242424"
+            );
+            document.documentElement.style.setProperty(
+                "--text", "#F5F5F5"
+            );
+            document.documentElement.style.setProperty(
+                "--muted", "#AAAAAA"
+            );
+            document.documentElement.style.setProperty(
+                "--border", "#555555"
+            );
+            document.documentElement.style.setProperty(
+                "--button", "#555555"
+            );
+            document.documentElement.style.setProperty(
+                "--hover", "#444444"
+            );
+        } else {
+            document.documentElement.style.setProperty(
+                "--surface", "#FFFFFF"
+            );
+            document.documentElement.style.setProperty(
+                "--text", "#202020"
+            );
+            document.documentElement.style.setProperty(
+                "--muted", "#888888"
+            );
+            document.documentElement.style.setProperty(
+                "--border", "#DDDDDD"
+            );
+            document.documentElement.style.setProperty(
+                "--button", "#222222"
+            );
+            document.documentElement.style.setProperty(
+                "--hover", "#EEEEEE"
+            );
+        }
+    }
+});
+
+window.parent.postMessage({
+    isStreamlitMessage: true,
+    type: "streamlit:componentReady",
+    apiVersion: 1
+}, "*");
+
+window.parent.postMessage({
+    isStreamlitMessage: true,
+    type: "streamlit:setFrameHeight",
+    height: 90
+}, "*");
+</script>
+
+</body>
+</html>
